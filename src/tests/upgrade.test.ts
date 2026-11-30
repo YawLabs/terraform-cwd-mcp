@@ -134,6 +134,26 @@ describe("usage findings on the real fixture dumps (section 7.4)", () => {
     expect(diffDiagnostics(twice, {}).resolvedErrors).toHaveLength(2);
   });
 
+  it("orders diagnostics by location, whatever order terraform validate printed them in", () => {
+    // Measured 2026-11-29 on Terraform 1.15.7: two validate runs of the same
+    // upgrade fixture listed its two new errors in opposite orders.
+    const at = (filename: string, line: number, address: string) => ({
+      severity: "error",
+      summary: "S",
+      address,
+      range: { filename, start: { line } },
+    });
+    const shuffled = [
+      at("modules\\certs\\main.tf", 11, "module.certs.tls_cert_request.r"),
+      at("main.tf", 9, "tls_x.b"),
+      at("main.tf", 6, "tls_self_signed_cert.ca"),
+    ];
+    const want = ["tls_self_signed_cert.ca", "tls_x.b", "module.certs.tls_cert_request.r"];
+    expect(diffDiagnostics({}, { diagnostics: shuffled }).newErrors.map((d) => d.address)).toEqual(want);
+    expect(diffDiagnostics({}, { diagnostics: [...shuffled].reverse() }).newErrors.map((d) => d.address)).toEqual(want);
+    expect(diffDiagnostics({ diagnostics: shuffled }, {}).resolvedErrors.map((d) => d.address)).toEqual(want);
+  });
+
   it("lists unused changes, without the used ones (set or read) and without SDKv2's legacy id flip", async () => {
     const { units } = await upUnits();
     const usage = usageFindings(
@@ -414,6 +434,29 @@ output "o" {
       "root: no version constraint",
       'module.m2 "~> 3.0" BLOCKED',
     ]);
+  });
+
+  it("names a non-literal version constraint (Terraform 1.17 locals/const variables) instead of reporting none", async () => {
+    // Terraform 1.17.0 (hashicorp/terraform#39153) resolves const variables and
+    // locals in required_providers at init. The constraint exists; this server
+    // does not evaluate it, and must not call the root unconstrained.
+    for (const [member, want] of [
+      ['version = local.thing_version, source = "acme/thing"', "local.thing_version"],
+      ['source = "acme/thing", version = var.thing_version', "var.thing_version"],
+      ['source = "acme/thing"\n      version = local.v["thing"]\n', 'local.v["thing"]'],
+      // A comma or brace inside the expression must not cut it short.
+      ['version = coalesce(var.v, "~> 1.0"), source = "acme/thing"', 'coalesce(var.v, "~> 1.0")'],
+      ['source = "acme/thing", version = lookup({ a = "1" }, var.k) ', 'lookup({ a = "1" }, var.k)'],
+    ]) {
+      const units = await unitsFrom({
+        "main.tf": `terraform {\n  required_providers {\n    thing = { ${member} }\n  }\n}\nlocals {\n  thing_version = "~> 1.0"\n}\n`,
+      });
+      expect(units[0].config.requiredProviders.get("thing")).toMatchObject({ source: "acme/thing", versionExpr: want });
+      expect(constraintReport(units, ACME, "2.0.0"), member).toEqual({
+        parts: [`root version = ${want} (not a literal; Terraform 1.17+ resolves it at init, not checked here)`],
+        blocked: [],
+      });
+    }
   });
 });
 

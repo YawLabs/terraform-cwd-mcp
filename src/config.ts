@@ -42,6 +42,13 @@ export interface ProviderRequirement {
   local: string;
   source?: string;
   version?: string;
+  /**
+   * A version constraint that is not a string literal (`version = local.v`):
+   * Terraform 1.17+ resolves const variables and locals there at init. Kept as
+   * the expression text so a report can say it was not evaluated, instead of
+   * reading the requirement as having no constraint at all.
+   */
+  versionExpr?: string;
   file: string;
   line: number;
 }
@@ -174,6 +181,38 @@ function mergeBody(base: Body, ov: Body): Body {
   return { attrs, blocks };
 }
 
+/**
+ * The raw expression text of object member `key` in `text` (`{ key = <expr>, ... }`),
+ * or undefined. Scans with bracket and string depth so a comma or brace inside the
+ * expression (`coalesce(var.a, "1.0")`, `local.m["x"]`) does not cut it short; at
+ * depth 0 it stops at `,`, `}`, a newline, or the next ` name =` member.
+ */
+function memberExpr(text: string, key: string): string | undefined {
+  const m = new RegExp(`\\b${key}\\s*=\\s*`).exec(text);
+  if (!m) return undefined;
+  const rest = text.slice(m.index + m[0].length);
+  let depth = 0;
+  let quote = false;
+  let end = rest.length;
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === '"') quote = false;
+      continue;
+    }
+    if (ch === '"') quote = true;
+    else if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if ((ch === ")" || ch === "]" || ch === "}") && depth > 0) depth--;
+    else if (depth === 0 && (ch === "," || ch === "}" || ch === "\n" || /^\s\w+\s*=[^=]/.test(rest.slice(i)))) {
+      end = i;
+      break;
+    }
+  }
+  const expr = rest.slice(0, end).trim();
+  return expr === "" ? undefined : expr;
+}
+
 function requiredProvidersFrom(b: Block, out: Map<string, ProviderRequirement>, file: string): void {
   for (const rp of b.body.blocks.filter((x) => x.type === "required_providers")) {
     for (const a of rp.body.attrs) {
@@ -191,6 +230,12 @@ function requiredProvidersFrom(b: Block, out: Map<string, ProviderRequirement>, 
         const ver = /\bversion\s*=\s*"([^"]*)"/.exec(a.value.text);
         if (src) req.source = src[1];
         if (ver) req.version = ver[1];
+        else {
+          // `version = local.v` / `var.v` (Terraform 1.17+). The text is already
+          // whitespace-normalized; stop at the next member or the closing brace.
+          const expr = memberExpr(a.value.text, "version");
+          if (expr) req.versionExpr = expr;
+        }
       }
       out.set(a.name, req);
     }

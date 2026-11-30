@@ -34,6 +34,7 @@ import {
 import { bumpKind, compareVersions, EXACT_VERSION_RE, isExactPin, parseVersion, satisfies } from "./constraints.js";
 import type { Body } from "./hcl.js";
 import { keyToAddress, readManifest } from "./module.js";
+import { escapeUnsafeChars } from "./redact.js";
 import {
   assertInitialized,
   assertLocalPath,
@@ -710,7 +711,7 @@ function requirementsFor(unit: ModuleUnit, addr: string): ProviderRequirement[] 
   for (const req of unit.config.requiredProviders.values()) {
     if (sameProvider(normalizeProviderSource(req.source ?? `hashicorp/${req.local}`), addr)) {
       locals.add(req.local);
-      if (req.version) reqs.push(req);
+      if (req.version || req.versionExpr) reqs.push(req);
     }
   }
   const implied = splitAddr(addr);
@@ -731,7 +732,13 @@ export function constraintReport(units: ModuleUnit[], addr: string, version: str
       continue;
     }
     for (const req of reqs) {
-      const c = req.version!;
+      if (req.version === undefined) {
+        parts.push(
+          `${name} version = ${escapeUnsafeChars(req.versionExpr ?? "")} (not a literal; Terraform 1.17+ resolves it at init, not checked here)`,
+        );
+        continue;
+      }
+      const c = req.version;
       let ok: boolean;
       try {
         ok = satisfies(version, c);
@@ -787,6 +794,17 @@ export interface DiagDiff {
   resolvedWarnings: Diagnostic[];
 }
 
+/** File, then line, then address, then summary; the sort is stable for exact ties. */
+function byLocation(x: Diagnostic, y: Diagnostic): number {
+  const cmp = (p: string | number, q: string | number) => (p < q ? -1 : p > q ? 1 : 0);
+  return (
+    cmp((x.range?.filename ?? "").split("\\").join("/"), (y.range?.filename ?? "").split("\\").join("/")) ||
+    cmp(x.range?.start?.line ?? 0, y.range?.start?.line ?? 0) ||
+    cmp(x.address ?? "", y.address ?? "") ||
+    cmp(x.summary ?? "", y.summary ?? "")
+  );
+}
+
 /** Multiset difference of diagnostics by (severity, summary, filename, start line, address). */
 export function diffDiagnostics(baseline: ValidateResult, target: ValidateResult): DiagDiff {
   const count = (list: Diagnostic[]) => {
@@ -808,8 +826,11 @@ export function diffDiagnostics(baseline: ValidateResult, target: ValidateResult
   };
   const b = baseline.diagnostics ?? [];
   const t = target.diagnostics ?? [];
-  const added = minus(t, b);
-  const removed = minus(b, t);
+  // terraform validate walks the graph concurrently, so two runs on the same
+  // config can list the same diagnostics in a different order. Sort by
+  // location so the report (and which ones fit under MAX_LISTED) is stable.
+  const added = minus(t, b).sort(byLocation);
+  const removed = minus(b, t).sort(byLocation);
   return {
     newErrors: added.filter((d) => d.severity === "error"),
     newWarnings: added.filter((d) => d.severity !== "error"),

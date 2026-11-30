@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The `terraform-cwd-mcp` command now requires oam 0.22.0 or newer (was
+  0.21.1); an older oam is passed over for Node, as before. Verified on oam
+  0.22.0 through the launcher: MCP handshake, `tools/list`,
+  `tf_list_providers`, `tf_module_interface` (root and `module.label`) and
+  `tf_upgrade_impact` (tls 3.4.0 -> 4.0.6 with validate) match Node, and a
+  child spawned with `TF_DATA_DIR` and `TF_WORKSPACE` deleted does not see them.
+- Tested with Yaw MCP 1.1.18 or newer (was 1.1.13). It still grades with
+  `@yawlabs/mcp-compliance` ^0.20.4.
+- `web-tree-sitter` 0.27.1 -> 0.27.2 (still pinned exactly); `@types/node`
+  ^26.6.11.
+
+### Fixed
+- `tf_upgrade_impact` lists terraform validate's new and resolved diagnostics
+  sorted by file, line and address. Terraform validates concurrently, so two
+  runs of the same upgrade could print them in a different order (and, past 50,
+  list a different subset).
+- `tf_upgrade_impact` no longer reports "no version constraint" for a
+  `required_providers` entry whose `version` is a local or const variable
+  (`version = local.tls_version`, allowed since Terraform 1.17). It names the
+  expression and says it was not checked.
+
 ## [0.2.0] -- 2026-11-21
 
 ### Security
