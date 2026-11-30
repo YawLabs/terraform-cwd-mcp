@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] -- 2026-11-29
+
 ### Changed
 - The `terraform-cwd-mcp` command now requires oam 0.22.0 or newer (was
   0.21.1); an older oam is passed over for Node, as before. Verified on oam
