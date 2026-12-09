@@ -22,10 +22,22 @@ function shellFunction(source: string, name: string): string {
 }
 
 // Run `script` in bash after the named release.sh functions, with `args` as
-// "$@". Returns bash's exit status and trimmed stdout.
-function runShell(source: string, names: string[], script: string, args: string[] = []) {
+// "$@" and `env` added to the environment. Returns bash's exit status and
+// trimmed stdout. A value whose exact bytes matter goes through `env`: on
+// Windows the arguments reach bash through one command line, which Cygwin/MSYS
+// bash re-splits, and a trailing CR does not survive that.
+function runShell(
+  source: string,
+  names: string[],
+  script: string,
+  args: string[] = [],
+  env: Record<string, string> = {},
+) {
   const defs = names.map((name) => shellFunction(source, name)).join("\n");
-  const result = spawnSync("bash", ["-c", `${defs}\n${script}`, "release-test", ...args], { encoding: "utf-8" });
+  const result = spawnSync("bash", ["-c", `${defs}\n${script}`, "release-test", ...args], {
+    encoding: "utf-8",
+    env: { ...process.env, ...env },
+  });
   if (result.error) throw result.error;
   return { status: result.status, stdout: (result.stdout ?? "").trim() };
 }
@@ -101,5 +113,53 @@ describe("release.sh mcp-publisher", () => {
     const { status, stdout } = runShell(releaseSh, ["mcp_publisher_arch"], 'mcp_publisher_arch "$@"', args);
     expect(status).toBe(0);
     expect(stdout).toBe(expected);
+  });
+});
+
+describe("release.sh MCP Registry credential", () => {
+  // aws-mcp v2.7.6: `gh auth token` gave a gho_ token, the registry answered
+  // 401 "This type of token is not accepted" -- after npm and the GitHub
+  // release. A classic PAT in MCP_REGISTRY_TOKEN is the one supported route.
+  it("is checked in pre-flight, before step 1, and again at step 7", () => {
+    const preflight = releaseSh.indexOf("if [ -f server.json ]; then\n  resolve_registry_auth\n");
+    expect(preflight, "pre-flight no longer resolves the registry credential").toBeGreaterThanOrEqual(0);
+    expect(releaseSh.indexOf("resolve_registry_auth() {"), "called before it is defined").toBeLessThan(preflight);
+    expect(preflight, "resolved after step 1").toBeLessThan(releaseSh.indexOf('step 1 "'));
+    expect(releaseSh).toMatch(/if ! registry_token_accepted "\$MCP_REGISTRY_LOGIN_TOKEN"; then/);
+    expect(releaseSh).toMatch(/^ {2}\[\[ "\$1" =~ \^ghp_\[A-Za-z0-9\]\+\$ \]\]$/m);
+    // Re-resolved at step 7 (house rule: re-read at each step boundary).
+    const step7 = releaseSh.indexOf('step 7 "Publish to MCP Registry"');
+    expect(step7).toBeGreaterThan(0);
+    expect(releaseSh.indexOf("\n  resolve_registry_auth\n", step7), "step 7 does not re-resolve").toBeGreaterThan(
+      step7,
+    );
+    // No gh-token fallback: it yields a refused credential.
+    expect(releaseSh).not.toMatch(/=\$\(gh auth token/);
+    expect(releaseSh).not.toMatch(/MCP_REGISTRY_TOKEN:=/);
+    expect(releaseSh).not.toMatch(/^\s*MCP_REGISTRY_TOKEN=/m);
+  });
+
+  // Behavioural, run in bash: a `ghp_*` glob accepted a bare "ghp_" and a
+  // token with a trailing CR (a CRLF line in ~/.bash_profile), which passed
+  // pre-flight and then failed the login after npm and the GitHub release had
+  // shipped. The token goes through the environment: Cygwin/MSYS bash drops a
+  // trailing CR from argv.
+  it.each([
+    ["a real-shaped classic PAT", `ghp_${"A1b2C3d4E5".repeat(3)}xyzzy0`, 0],
+    ["a bare ghp_", "ghp_", 1],
+    ["a classic PAT with a trailing CR", `ghp_${"A1b2C3d4E5".repeat(3)}xyzzy0\r`, 1],
+    ["a classic PAT with a trailing space", `ghp_${"A1b2C3d4E5".repeat(3)}xyzzy0 `, 1],
+    ["a gho_ OAuth token", `gho_${"A1b2C3d4E5".repeat(3)}xyzzy0`, 1],
+    ["a fine-grained github_pat_ token", "github_pat_11AAAAAAA0abcdefghijkl_mnopqrstuvwxyz", 1],
+    ["an empty value", "", 1],
+  ])("registry_token_accepted: %s", (_label, token, expected) => {
+    const { status } = runShell(
+      releaseSh,
+      ["registry_token_accepted"],
+      'registry_token_accepted "$RELEASE_TEST_TOKEN"',
+      [],
+      { RELEASE_TEST_TOKEN: token },
+    );
+    expect(status).toBe(expected);
   });
 });
