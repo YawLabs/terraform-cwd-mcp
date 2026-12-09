@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -180,7 +180,7 @@ describe("release.sh resume after the push", () => {
     expect(tagCheck).toMatch(/git ls-remote --tags origin "refs\/tags\/v\$\{VERSION\}"/);
     expect(tagCheck).toMatch(/\[ "\$\(git rev-parse "v\$\{VERSION\}\^\{commit\}"\)" = "\$\(git rev-parse HEAD\)" \]/);
     // Pre-flight runs the check, before step 1.
-    const call = releaseSh.indexOf("\n  assert_up_to_date_with_origin\n");
+    const call = releaseSh.indexOf("\nassert_up_to_date_with_origin\n");
     expect(call).toBeGreaterThan(releaseSh.indexOf("assert_up_to_date_with_origin() {"));
     expect(call).toBeLessThan(releaseSh.indexOf('step 1 "'));
     // Step 4 re-reads both conditions and skips the push.
@@ -189,7 +189,7 @@ describe("release.sh resume after the push", () => {
     const skip = releaseSh
       .slice(step4)
       .search(
-        /if release_tag_pushed_at_head && git merge-base --is-ancestor HEAD origin\/main; then\n {4}info "[^"]*nothing to push"/,
+        /if release_tag_pushed_at_head && git merge-base --is-ancestor HEAD origin\/main; then\n {2}info "[^"]*nothing to push"/,
       );
     expect(skip).toBeGreaterThan(0);
     expect(step4 + skip).toBeLessThan(releaseSh.indexOf("git push origin main --follow-tags", step4));
@@ -226,5 +226,20 @@ describe("release.sh resume after the push", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("release.sh runs from the workstation only", () => {
+  // Releases run end-to-end from the workstation; there is no CI mode to hand
+  // a publish off to, and none of its dead branches should come back.
+  it("has no CI mode: no IS_CI, release.yml hand-off, GITHUB_REF_NAME version or --provenance publish", () => {
+    expect(releaseSh).not.toMatch(
+      /IS_CI|release\.yml|GITHUB_REF_NAME|NODE_AUTH_TOKEN|--provenance|gh run (list|watch)|\.github\/workflows/,
+    );
+    expect(releaseSh).not.toMatch(/github actions|oidc|attestation/i);
+  });
+
+  it("has no GitHub Actions workflow to hand a release to", () => {
+    expect(existsSync(resolve(repoRoot, ".github", "workflows"))).toBe(false);
   });
 });
