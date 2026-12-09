@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -241,5 +241,67 @@ describe("release.sh runs from the workstation only", () => {
 
   it("has no GitHub Actions workflow to hand a release to", () => {
     expect(existsSync(resolve(repoRoot, ".github", "workflows"))).toBe(false);
+  });
+});
+
+describe("release.sh registry login", () => {
+  // Lines that are not comments: what the shell runs or prints.
+  const code = releaseSh
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  const logins = code.split("\n").filter((line) => /"\$MP" login github/.test(line));
+
+  // `login github -token <PAT>` put the PAT in the process list for as long as
+  // the login ran. mcp-publisher reads MCP_GITHUB_TOKEN when -token is empty
+  // (cmd/publisher/auth/github-at.go, v1.3.6 through the pinned v1.8.23).
+  it("hands the checked token over in MCP_GITHUB_TOKEN on every login, never as -token", () => {
+    // The first login and the refresh before each retry.
+    expect(logins.length).toBe(2);
+    for (const login of logins) {
+      expect(login).toMatch(/^\s*MCP_GITHUB_TOKEN="\$MCP_REGISTRY_LOGIN_TOKEN" mcp_bounded "\$MP" login github /);
+    }
+    // No -token (or --token) on any command line or printed hint.
+    expect(code).not.toMatch(/login github -{1,2}token/);
+    expect(code).not.toMatch(/-{1,2}token </);
+  });
+
+  // The login line exactly as release.sh writes it, run against a stand-in
+  // mcp-publisher: an assignment in front of the shell function mcp_bounded
+  // has to reach the process it runs, with and without timeout(1), and the
+  // token must not be among its arguments.
+  it.each([
+    ["without timeout(1)", ""],
+    ["through timeout(1)", "timeout"],
+  ])("delivers the token in the environment, not argv, %s", (_label, timeoutBin) => {
+    const login = (logins[0] ?? "").replace(/>\/dev\/null.*$/, "").trim();
+    expect(login).toMatch(/^MCP_GITHUB_TOKEN=/);
+    const dir = mkdtempSync(join(tmpdir(), "tfcwd-login-"));
+    try {
+      const fake = join(dir, "fake-mcp-publisher").replace(/\\/g, "/");
+      writeFileSync(fake, '#!/bin/sh\necho "env=${MCP_GITHUB_TOKEN:-unset} args=$*"\n');
+      const script = [
+        "set -euo pipefail",
+        "MCP_TIMEOUT_READY=1",
+        `MCP_TIMEOUT_BIN='${timeoutBin}'`,
+        "MCP_PUBLISH_TIMEOUT_S=60",
+        "MCP_PUBLISH_KILL_AFTER_S=5",
+        `MP='${fake}'`,
+        'chmod +x "$MP"',
+        login,
+        'echo "after=${MCP_GITHUB_TOKEN:-unset}"',
+      ].join("\n");
+      const { status, stdout } = runShell(releaseSh, ["mcp_bounded"], script, [], {
+        MCP_GITHUB_TOKEN: "",
+        MCP_REGISTRY_LOGIN_TOKEN: "ghp_FakeToken123",
+      });
+      expect(status).toBe(0);
+      expect(stdout).toContain("env=ghp_FakeToken123 args=login github");
+      expect(stdout).not.toMatch(/args=.*ghp_/);
+      // Scoped to the one command: the release script's own shell keeps none.
+      expect(stdout).toContain("after=unset");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
