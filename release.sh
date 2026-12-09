@@ -305,6 +305,50 @@ fi
 
 CURRENT_VERSION=$(node -p "require('./package.json').version")
 
+# True when this release's push already happened: v$VERSION exists locally
+# and on origin, as the same tag object, and names HEAD. Reads git and origin
+# on every call, never a cached answer. Called only in conditions (set -e does
+# not apply there).
+release_tag_pushed_at_head() {
+  git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null || return 1
+  [ "$(git rev-parse "v${VERSION}^{commit}")" = "$(git rev-parse HEAD)" ] || return 1
+  local origin_tag_sha
+  origin_tag_sha=$(git ls-remote --tags origin "refs/tags/v${VERSION}" 2>/dev/null | awk '{print $1}' || true)
+  [ -n "$origin_tag_sha" ] && [ "$origin_tag_sha" = "$(git rev-parse "refs/tags/v${VERSION}")" ]
+}
+
+# HEAD must be origin/main, or -- on a resume (package.json already at
+# VERSION) -- ahead of it with the unpushed bump commit; never behind or
+# diverged, or step 4's push is refused AFTER the bump commit and tag exist.
+# Fetched fresh on every call (the same `origin` remote step 4 pushes to).
+#
+# The exception is a resume whose push already happened
+# (release_tag_pushed_at_head). Nothing will be pushed then (step 4 skips the
+# push), so origin/main moving on past the release commit is harmless -- and
+# requiring HEAD to equal it would make the resume impossible, since pulling
+# moves HEAD off the tag. That case only requires origin/main to contain HEAD,
+# i.e. the release commit really landed on main.
+assert_up_to_date_with_origin() {
+  git fetch origin main || fail "git fetch origin main failed"
+  if release_tag_pushed_at_head; then
+    if ! git merge-base --is-ancestor HEAD origin/main; then
+      fail "v${VERSION} is on origin at HEAD ($(git rev-parse --short HEAD)), but origin/main ($(git rev-parse --short origin/main)) does not contain that commit -- the release commit never landed on main. Resolve that before re-running."
+    fi
+    info "v${VERSION} is already on origin at HEAD (resuming after the push)"
+    return 0
+  fi
+  local local_head origin_main
+  local_head=$(git rev-parse HEAD)
+  origin_main=$(git rev-parse origin/main)
+  if [ "$local_head" != "$origin_main" ]; then
+    if [ "$CURRENT_VERSION" = "$VERSION" ] && git merge-base --is-ancestor "$origin_main" "$local_head"; then
+      info "HEAD is ahead of origin/main (resuming an unpushed release)"
+    else
+      fail "main is not up to date with origin/main (HEAD $local_head, origin/main $origin_main) -- pull or rebase first"
+    fi
+  fi
+}
+
 # Clean tree, up to date with origin/main (the header's promise). A resume run
 # (package.json already at VERSION) may legitimately hold an uncommitted bump
 # (interrupted in step 2/3) or an unpushed bump commit (interrupted before
@@ -319,16 +363,7 @@ if [ "$IS_CI" != "true" ]; then
     fail "Working tree is not clean -- commit or stash first:
 $DIRTY"
   fi
-  git fetch origin main || fail "git fetch origin main failed"
-  LOCAL_HEAD=$(git rev-parse HEAD)
-  ORIGIN_MAIN=$(git rev-parse origin/main)
-  if [ "$LOCAL_HEAD" != "$ORIGIN_MAIN" ]; then
-    if [ "$CURRENT_VERSION" = "$VERSION" ] && git merge-base --is-ancestor "$ORIGIN_MAIN" "$LOCAL_HEAD"; then
-      info "HEAD is ahead of origin/main (resuming an unpushed release)"
-    else
-      fail "main is not up to date with origin/main (HEAD $LOCAL_HEAD, origin/main $ORIGIN_MAIN) -- pull or rebase first"
-    fi
-  fi
+  assert_up_to_date_with_origin
 fi
 
 # The mcp-publisher release asset arch: amd64 or arm64. On Windows it comes
@@ -538,8 +573,18 @@ else
     fi
   fi
 
-  git push origin main --follow-tags
-  info "Pushed commit and tag"
+  # Re-read here, not carried over from the pre-flight check: a resume whose
+  # tag and commit are already on origin pushes nothing -- with origin/main
+  # moved on past the release commit, `git push origin main` would be refused
+  # as a non-fast-forward.
+  git fetch --quiet origin main \
+    || fail "git fetch origin main failed -- cannot tell whether v${VERSION} still needs pushing. Fix remote access and re-run."
+  if release_tag_pushed_at_head && git merge-base --is-ancestor HEAD origin/main; then
+    info "v${VERSION} and its commit are already on origin -- nothing to push"
+  else
+    git push origin main --follow-tags
+    info "Pushed commit and tag"
+  fi
 fi
 
 # Step 5: Publish to npm
