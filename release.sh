@@ -866,7 +866,9 @@ else
       curl -fsSL --retry 2 -o "$MP_TMP/mp.tar.gz" \
         "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_${OS}_${ARCH}.tar.gz" \
         || { rm -rf "$MP_TMP"; fail "Failed to download mcp-publisher v${MCP_PUBLISHER_VERSION} (${OS}/${ARCH})"; }
-      MP_GOT_SHA=$(mp_sha256 "$MP_TMP/mp.tar.gz")
+      # || true: with no sha256sum or shasum the mismatch branch below says so,
+      # where set -e would stop on the generic ERR-trap line instead.
+      MP_GOT_SHA=$(mp_sha256 "$MP_TMP/mp.tar.gz") || true
       if [ "$MP_GOT_SHA" != "$MP_SHA256" ]; then
         rm -rf "$MP_TMP"
         fail "mcp-publisher v${MCP_PUBLISHER_VERSION} tarball SHA-256 is ${MP_GOT_SHA:-unreadable}, expected ${MP_SHA256} -- refusing to install it"

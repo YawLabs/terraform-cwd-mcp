@@ -72,6 +72,8 @@ describe("release.sh mcp-publisher", () => {
     expect(check).toBeGreaterThan(0);
     expect(check).toBeLessThan(releaseSh.indexOf('tar xzf "$MP_TMP/mp.tar.gz"'));
     expect(releaseSh).toContain("refusing to install it");
+    // A hash that cannot be computed reaches that message instead of set -e.
+    expect(releaseSh).toContain('MP_GOT_SHA=$(mp_sha256 "$MP_TMP/mp.tar.gz") || true');
     // Cached or fresh, the binary must report the pinned version.
     expect(releaseSh).toMatch(/\*"mcp-publisher \$\{MCP_PUBLISHER_VERSION\} "\*\) ;;/);
   });
@@ -270,9 +272,12 @@ describe("release.sh registry login", () => {
   // mcp-publisher: an assignment in front of the shell function mcp_bounded
   // has to reach the process it runs, with and without timeout(1), and the
   // token must not be among its arguments.
+  // timeout(1) is coreutils: stock macOS has none, so that case runs only
+  // where bash can find it.
+  const hasTimeout = spawnSync("bash", ["-c", "command -v timeout"]).status === 0;
   it.each([
     ["without timeout(1)", ""],
-    ["through timeout(1)", "timeout"],
+    ...(hasTimeout ? [["through timeout(1)", "timeout"]] : []),
   ])("delivers the token in the environment, not argv, %s", (_label, timeoutBin) => {
     const login = (logins[0] ?? "").replace(/>\/dev\/null.*$/, "").trim();
     expect(login).toMatch(/^MCP_GITHUB_TOKEN=/);
