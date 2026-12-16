@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The `terraform-cwd-mcp` command now requires oam 0.25.0 or newer (was
+  0.22.0); an older oam is passed over for Node, as before. oam 0.25.0 is a
+  package-manager release (`oam add`/`install`/`update`, lockfile, registry
+  client, `.npmrc`); `oam run`, `oam compile`, `oam check` and the node-flag
+  tables are unchanged, so nothing on this server's launch path needed an
+  update. Verified on oam 0.25.0 through the launcher and re-measured on it:
+  a child spawned with `TF_DATA_DIR` deleted does not see it.
+- Tested with Yaw MCP 1.2.10 or newer (was 1.1.18). Yaw MCP 1.2.10 pins
+  `@yawlabs/mcp-compliance` 0.21.5 exactly, so the devDependency now follows
+  that exact specifier (was `^0.20.4`). Yaw MCP 1.2.8 reads tool annotations
+  for its policy tiers: this server's nine tools all already carry
+  `readOnlyHint` (`tf_module_interface` true, the eight terraform-spawning
+  ones false) and `destructiveHint: false` written explicitly, so no server
+  change is needed.
+
 ## [0.2.1] -- 2026-11-29
 
 ### Changed
