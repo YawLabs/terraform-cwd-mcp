@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The `terraform-cwd-mcp` command now requires oam 0.27.0 or newer (was
+  0.25.0); an older oam is passed over for Node, as before. oam 0.27.0 adds
+  per-invocation lifecycle-script trust for `install`/`add`/`update`, accepts
+  `--enable-source-maps`/`--process-timeout` on the hostable node-flag surface,
+  honors `child.unref()`/`ref()`, starts a POSIX `detached: true` child in a new
+  session, and honors `windowsVerbatimArguments` on non-shell Windows spawns;
+  `oam run`, `oam compile` and `oam check` are unchanged, and nothing here uses
+  `oam install`/`add`/`update`. Verified on the installed oam 0.27.0
+  (aarch64-pc-windows-msvc, `oam --version` -> "oam 0.27.0") hosted as
+  `oam run dist/index.js`: a full MCP handshake listing all 9 tools,
+  `tf_module_interface` served (root module: 1 variable, 4 outputs, 2 module
+  calls, redaction intact), and `oam check .` writes nothing into the working
+  directory.
+- Tested with Yaw MCP 1.2.11 or newer (was 1.2.10). Yaw MCP 1.2.11 still pins
+  `@yawlabs/mcp-compliance` 0.21.5 exactly, so the devDependency and the
+  checker's `YAW_MCP_COMPLIANCE_RANGE` are unchanged. 1.2.11's changes are to
+  the gateway's own oam launch surface (its oam floor moved to 0.27.0,
+  `--pending-deprecation` and `--process-timeout` added to the hostable node
+  flags, `--enable-source-maps` reclassified, and the Windows `npx` rewrite
+  gated on the host oam version): nothing in the server-repo contract changes.
+  All nine tools already carry accurate `readOnlyHint`/`destructiveHint`
+  annotations, so Yaw MCP 1.2.8's policy tiers need no server change.
+- Development dependency `typescript` bumped to `^7.1.2` (was `^7.0.2`);
+  `tsc --noEmit` and `oam check .` are clean on it, `npm run lint:fix` reported
+  no changes, and the suite passes (540 passed, 13 skipped, 18 files).
+
 ## [0.2.2] -- 2026-12-16
 
 ### Changed
