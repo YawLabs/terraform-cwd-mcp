@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The `terraform-cwd-mcp` command now requires oam 0.28.0 or newer (was
+  0.27.0); an older oam is passed over for Node, as before. oam 0.28.0 is a
+  runtime and package-manager release: `process.execArgv` includes the eval flag
+  and source token and `process._eval` carries the eval source, `fork()` strips
+  the inherited eval pair, `Hash#update` on detached/out-of-bounds views hashes
+  empty, `child_process` reads `windowsVerbatimArguments` once, writing through
+  `fs.open`/`openSync` drops resolver layout memos, the code-cache sweep keeps
+  the newest-written blob even over the cap and removes the cap-evicted
+  `.seedrej` tombstone, the HTTP pool's idle reaper checks live origins in O(1)
+  (a HashSet instead of a Vec scan per proven origin), `oam update` skips
+  missing optional peers, `oam install` skips and prunes extraneous lockfile
+  entries, `OAM_TRUST_FILE` naming a missing file reports `OAM-PKG0007`, and
+  `OAM_STRICT_SCRIPTS` no longer fails a completed `oam remove`; the hostable
+  node-flag tables are byte-identical to 0.27.0, and `oam run`, `oam compile`
+  and `oam check` take none of those paths (nothing here uses them), so no
+  code change was needed. Verified on the installed oam 0.28.0
+  (win32-arm64, `oam --version` -> "oam 0.28.0"): `oam check .` is clean
+  (writes nothing into the working directory), a full MCP handshake through
+  the launcher's oam path lists all 9 tools, `tf_module_interface` answers
+  from the modroot fixture (redaction intact), and on an initialized root
+  `tf_list_providers`, `tf_upgrade_impact` (tls 3.4.0 -> 4.0.6 with validate)
+  and `tf_state_addresses` all succeed; a child spawned with `TF_DATA_DIR`
+  deleted does not see it.
+- Tested with Yaw MCP 1.2.12 or newer (was 1.2.11). Yaw MCP 1.2.12 still pins
+  `@yawlabs/mcp-compliance` 0.21.5 exactly, so the devDependency and the
+  checker's `YAW_MCP_COMPLIANCE_RANGE` are unchanged. 1.2.12 fixes a rotation
+  gap in `yaw-mcp logs --follow` and moves its own oam floor to 0.28.0;
+  nothing in the server-repo contract changes.
+- TypeScript stays on `^7.1.2` (7.1.2 installed); re-verified: `npm run
+  lint:fix` reported no changes, `npm run typecheck` (`oam check .` on 0.28.0)
+  and `tsc --noEmit` are clean, and the suite passes (540 passed, 13 skipped,
+  18 files; the skipped cases are the Windows-skipped POSIX bash-fake launcher
+  blocks).
+
 ## [0.2.3] -- 2026-12-21
 
 ### Changed
