@@ -15,10 +15,13 @@
  * src/hcl.ts reads the tree-sitter-hcl grammar from ../vendor relative to
  * dist/. That is fine on both paths: oam resolves npm packages against an
  * existing node_modules and gives import.meta.url its file:// URL, so the
- * grammar path resolves the same way it does on Node. Verified on oam 0.28.0
+ * grammar path resolves the same way it does on Node. Verified on oam 0.27.0
  * through this launcher: an MCP handshake, tools/list, tf_module_interface (the
  * WASM parser), tf_list_providers (a terraform spawn with a large stdout) and
  * tf_upgrade_impact (temp-dir init, junctions, two validates, cleanup).
+ * Re-verified on 0.28.0 through the launcher's oam path: handshake, tools/list
+ * (9 tools), tf_module_interface, tf_list_providers, tf_state_addresses and
+ * tf_upgrade_impact (tls 3.4.0 -> 4.0.6, validate ran to its new errors).
  *
  * WHY THE FALLBACK COSTS NOTHING
  * npm has already started Node to run this launcher, so falling back is a
