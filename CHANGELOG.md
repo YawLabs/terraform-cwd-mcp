@@ -28,9 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (writes nothing into the working directory), a full MCP handshake through
   the launcher's oam path lists all 9 tools, `tf_module_interface` answers
   from the modroot fixture (redaction intact), and on an initialized root
-  `tf_list_providers`, `tf_upgrade_impact` (tls 3.4.0 -> 4.0.6 with validate)
-  and `tf_state_addresses` all succeed; a child spawned with `TF_DATA_DIR`
-  deleted does not see it.
+  `tf_list_providers`, `tf_upgrade_impact` (tls 3.4.0 -> 4.0.6, validate ran
+  and reported the 2 new errors) and `tf_state_addresses` all succeed; a child
+  spawned with `TF_DATA_DIR` deleted does not see it.
 - Tested with Yaw MCP 1.2.12 or newer (was 1.2.11). Yaw MCP 1.2.12 still pins
   `@yawlabs/mcp-compliance` 0.21.5 exactly, so the devDependency and the
   checker's `YAW_MCP_COMPLIANCE_RANGE` are unchanged. 1.2.12 fixes a rotation
