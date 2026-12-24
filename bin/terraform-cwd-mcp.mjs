@@ -19,7 +19,7 @@
  * through this launcher: an MCP handshake, tools/list, tf_module_interface (the
  * WASM parser), tf_list_providers (a terraform spawn with a large stdout) and
  * tf_upgrade_impact (temp-dir init, junctions, two validates, cleanup).
- * Re-verified on 0.28.0 through the launcher's oam path: handshake, tools/list
+ * Re-verified on 0.29.0 through the launcher's oam path: handshake, tools/list
  * (9 tools), tf_module_interface, tf_list_providers, tf_state_addresses and
  * tf_upgrade_impact (tls 3.4.0 -> 4.0.6, validate ran to its new errors).
  *
@@ -87,7 +87,7 @@
  * `--permission` is not wired up.
  *
  * MINIMUM OAM VERSION
- * The latest oam release, 0.28.0 -- bump OAM_MIN when oam ships a newer one.
+ * The latest oam release, 0.29.0 -- bump OAM_MIN when oam ships a newer one.
  * Only the current oam is used and verified; an older one is passed over.
  *
  * The floor is not cosmetic. The server runs terraform with an explicit child
@@ -99,7 +99,7 @@
  * semantics for SSH_AUTH_SOCK); 0.18.0 made an explicit `env` replace it, as
  * Node does. A resurrected TF_DATA_DIR would point the state commands at a
  * different workspace than the one the read-only guard checked. Re-measured on
- * 0.28.0: a child spawned with TF_DATA_DIR deleted does not see it.
+ * 0.29.0: a child spawned with TF_DATA_DIR deleted does not see it.
  *
  * SELECTION
  *   TERRAFORM_CWD_MCP_RUNTIME=auto   newest usable oam, else Node (default)
@@ -126,7 +126,7 @@ import { fileURLToPath } from "node:url";
  * environment (needed by every terraform spawn that deletes TF_DATA_DIR). See
  * MINIMUM OAM VERSION above.
  */
-const OAM_MIN = [0, 28, 0];
+const OAM_MIN = [0, 29, 0];
 
 /**
  * Bound on each `oam --version` probe. A healthy oam answers in milliseconds;
@@ -242,7 +242,7 @@ function parseVersion(text) {
 
 /**
  * `oam --version` output -> [major, minor, patch], or null unless it carries
- * oam's own banner ("oam 0.28.0" at the start of a line). Any x.y.z is NOT
+ * oam's own banner ("oam 0.29.0" at the start of a line). Any x.y.z is NOT
  * enough: an OAM_BIN (or an oam.exe on disk) that is really another program --
  * node prints "v22.22.2" -- would clear the floor, and the launcher would then
  * spawn `<it> run dist/index.js`, which dies with no Node fallback because the
