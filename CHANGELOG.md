@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The oam floor is now 0.29.0** (`OAM_MIN` in `bin/terraform-cwd-mcp.mjs`), the latest oam
+  release. 0.28.0 and older are now below the floor and passed over. 0.29.0 changes no
+  runtime behavior: the v0.28.0..v0.29.0 diff is conformance-harness only (`xtask/` -- the
+  #546 watchdog-probe distinction and two HTTP/2 GOAWAY cases), with every `crates/`
+  runtime file byte-identical between the tags (measured on the local oam checkout:
+  `git diff v0.28.0 v0.29.0 -- crates/` is empty), so nothing in the launcher calls
+  anything new. Verified on the installed oam 0.29.0 (`oam --version` -> "oam 0.29.0")
+  hosted as `oam run dist/index.js`: a full MCP handshake listing all 9 tools, typecheck
+  clean, suite green.
+- **The Yaw MCP floor is now 1.2.13** (`YAW_MCP_MIN` in
+  `scripts/check-yaw-mcp-floor.mjs`, and the README's "Tested with" line). 1.2.13 still
+  pins `@yawlabs/mcp-compliance` `0.21.5` exactly, so `YAW_MCP_COMPLIANCE_RANGE` is
+  unchanged. 1.2.13's changes are the gateway's own oam floor moving to 0.29.0 plus
+  re-measured 0.29.0 notes: nothing in the server-repo contract changes.
+
 ## [0.2.4] -- 2026-12-21
 
 ### Changed
